@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Messages - BoxingBlog</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <style>
+        .open {
+            display: flex;
+            gap: 12px;
+            margin: 24px 0
+        }
+
+        .open .primary {
+            width: auto;
+            padding: 12px 22px
+        }
+
+        .thread {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 50vh;
+            overflow-y: auto;
+            padding: 16px;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            margin-bottom: 12px
+        }
+
+        .bubble {
+            max-width: 75%;
+            padding: 10px 14px;
+            border-radius: 14px;
+            background: var(--line);
+            word-wrap: break-word
+        }
+
+        .bubble.mine {
+            align-self: flex-end;
+            background: var(--red);
+            color: #fff
+        }
+
+        .bubble small {
+            display: block;
+            opacity: .7;
+            font-size: 12px;
+            margin-top: 2px
+        }
+
+        .send {
+            display: flex;
+            gap: 12px
+        }
+
+        .send .primary {
+            width: auto;
+            padding: 12px 22px
+        }
+    </style>
+</head>
+
+<body>
+    <header class="site">
+        <div class="wrap bar">
+            <a class="logo" href="/index.html">BoxingBlog</a>
+            <nav id="nav"></nav>
+        </div>
+    </header>
+    <main class="wrap">
+        <section class="hero">
+            <h1>Private messages.</h1>
+            <p class="meta" id="who"></p>
+        </section>
+        <form class="open" id="openForm">
+            <input type="text" id="nick" placeholder="Username to chat with" maxlength="20" pattern="[A-Za-z0-9_]{3,20}"
+                required aria-label="Username">
+            <button class="primary" type="submit">Open chat</button>
+        </form>
+        <p class="msg" id="msg" role="status"></p>
+        <section id="chat" hidden>
+            <div class="thread" id="thread" aria-live="polite"></div>
+            <form class="send" id="sendForm">
+                <input type="text" id="body" maxlength="500" placeholder="Type a message" required aria-label="Message">
+                <button class="primary" type="submit">Send</button>
+            </form>
+        </section>
+    </main>
+    <script src="/config.js"></script>
+    <script src="/auth.js"></script>
+    <script>
+        const $ = (id) => document.getElementById(id);
+        let current = null, lastCount = -1;
+
+        function render(items) {
+            const t = $("thread");
+            t.textContent = "";
+            items.forEach((m) => {
+                const b = document.createElement("div");
+                b.className = "bubble" + (m.mine ? " mine" : "");
+                b.textContent = m.body;
+                const s = document.createElement("small");
+                s.textContent = (m.mine ? "You" : m.fromName) + ", " + new Date(m.createdAt).toLocaleString();
+                b.append(s); t.append(b);
+            });
+            t.scrollTop = t.scrollHeight;
+        }
+        async function load(force) {
+            if (!current) return;
+            try {
+                const d = await BB_AUTH.api("/messages/" + encodeURIComponent(current), true);
+                if (force || d.count !== lastCount) { lastCount = d.count; render(d.items); }
+                $("msg").textContent = "";
+            } catch (e) { $("msg").textContent = e.message; }
+        }
+
+        if (!BB_AUTH.token()) {
+            $("who").textContent = "Log in to send and read private messages.";
+            $("openForm").hidden = true;
+        } else {
+            $("who").textContent = "Signed in as " + (BB_AUTH.nickname() || "member");
+            BB_AUTH.ensureProfile();
+            const start = new URLSearchParams(location.search).get("with");
+            if (start) { $("nick").value = start; open(start); }
+        }
+        async function open(name) {
+            current = name; lastCount = -1;
+            $("chat").hidden = false;
+            $("msg").textContent = "Loading...";
+            await load(true);
+        }
+        $("openForm").addEventListener("submit", (e) => { e.preventDefault(); open($("nick").value.trim()); });
+        $("sendForm").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const text = $("body").value.trim();
+            if (!text || !current) return;
+            try {
+                await BB_AUTH.api("/messages/" + encodeURIComponent(current), true, { method: "POST", body: { body: text } });
+                $("body").value = "";
+                await load(true);
+            } catch (err) { $("msg").textContent = err.message; }
+        });
+        setInterval(() => { if (!document.hidden) load(false); }, 8000);
+    </script>
+</body>
+
+</html>

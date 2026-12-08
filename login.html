@@ -37,7 +37,11 @@
             msg.textContent = "Signing in...";
             try {
                 await BB_AUTH.login(f.email.value.trim(), f.password.value);
-                location.href = "/search.html";
+                const warn = await BB_AUTH.ensureProfile();
+                if (!warn) { location.href = "/search.html"; return; }
+                msg.textContent = "Logged in, but " + warn + " Messaging is unavailable. ";
+                const a = document.createElement("a"); a.href = "/search.html"; a.textContent = "Continue to search";
+                msg.append(a);
             } catch (err) { msg.textContent = err.message; }
         });
     </script>
